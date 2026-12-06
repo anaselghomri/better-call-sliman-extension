@@ -4,6 +4,7 @@ import { Store } from "./store.js";
 import * as Api from "./api.js";
 import { Speech } from "./speech.js";
 import { extractPage, chunkBlocks, pairTranslation, hostOf } from "./page.js";
+import { togglePagePicker } from "./picker.js";
 import { SITES, hasSiteAccess, enableWatcher, disableWatcher, ensureRegistered } from "./watcher.js";
 import {
   $, VIEWS, applyTheme, showView, toast, showBanner, hideBanner, setBusy, setSkeleton, showResult, hideResult,
@@ -33,6 +34,8 @@ let reading = false;
 let readToken = 0;
 let autoPageTimer;
 const seenPages = new Set();
+let picking = false;
+let pickingTabId = null;
 
 const debounce = (fn, ms) => {
   let t;
@@ -65,6 +68,7 @@ function speak(text) {
 }
 
 function goTo(name) {
+  if (name !== "page" && picking) stopPicking();
   showView(name);
   if (name === "history") refreshHistory();
   if (name === "page") syncPageToTab();
@@ -183,23 +187,43 @@ async function setAutoSelection(on) {
   toast(on ? "Auto-translate is on. Select text on any page." : "Auto-translate is off.", { kind: on ? "success" : "info" });
 }
 
-/* ---------- translate the page ---------- */
+/* ---------- translate the page & pick a part ---------- */
 
 const activeTab = async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
 const isWeb = (url) => /^https?:/i.test(url || "");
 const sameUrl = (a, b) => (a || "").split("#")[0] === (b || "").split("#")[0];
 
+function setPicking(active, tabId = null) {
+  picking = active;
+  pickingTabId = active ? tabId : null;
+  const btn = $("pagePick");
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", String(active));
+  btn.textContent = active ? "Cancel pick" : "Pick a part";
+}
+
+async function stopPicking() {
+  const tabId = pickingTabId;
+  setPicking(false);
+  if (tabId != null) {
+    await togglePagePicker(tabId, false).catch(() => {});
+  }
+}
+
 function refreshPageButtons() {
   const left = page.chunks.length - page.next;
+  const busy = Boolean(page.busy);
   setPageButtons({
     canRead: page.items.length > 0,
     reading,
-    busy: Boolean(page.busy),
-    moreLabel: !page.busy && left > 0 && page.items.length ? `Translate more (${left} ${left === 1 ? "section" : "sections"} left)` : "",
+    busy,
+    moreLabel: !busy && left > 0 && page.items.length ? `Translate more (${left} ${left === 1 ? "section" : "sections"} left)` : "",
   });
+  if ($("pagePick")) $("pagePick").disabled = busy;
 }
 
 function resetPage(url) {
+  if (picking) stopPicking();
   page.busy?.abort();
   page = { url, chunks: [], next: 0, items: [], busy: null, token: page.token + 1 };
   readToken++;
@@ -230,6 +254,56 @@ async function readActivePage(tab, interactive) {
     if (!(await chrome.permissions.request({ origins: SITES }))) throw new Error("denied");
     return run();
   }
+}
+
+async function togglePickPart() {
+  if (page.busy) return;
+  if (picking) {
+    await stopPicking();
+    return;
+  }
+  if (!S.username || !S.password) {
+    goTo("settings");
+    return toast("Add your API username and password first.", { kind: "warn" });
+  }
+  const tab = await activeTab();
+  if (!tab?.id || (tab.url && !isWeb(tab.url))) {
+    return toast("Open a normal web page first. Browser pages can't be read.", { kind: "warn" });
+  }
+
+  try {
+    await togglePagePicker(tab.id, true);
+  } catch {
+    if (!(await chrome.permissions.request({ origins: SITES }))) {
+      return toast("Without site access I can't let you pick a part of the page.", { kind: "error" });
+    }
+    try {
+      await togglePagePicker(tab.id, true);
+    } catch {
+      return toast("This page can't be read (browser pages and the Chrome Web Store are off limits).", { kind: "error" });
+    }
+  }
+
+  setPicking(true, tab.id);
+  toast("Click any section on the page to translate it.");
+}
+
+async function translatePickedPart(data) {
+  if (page.busy) return;
+  if (!S.username || !S.password) {
+    goTo("settings");
+    return toast("Add your API username and password first.", { kind: "warn" });
+  }
+  if (!data?.blocks?.length) {
+    return toast("I couldn't find readable text in that section.", { kind: "warn" });
+  }
+
+  goTo("page");
+  Speech.stop();
+  resetPage(data.url);
+  setPageInfo(data.title, hostOf(data.url));
+  page.chunks = chunkBlocks(data.blocks);
+  await translateNextBatch();
 }
 
 async function translatePage({ interactive = true } = {}) {
@@ -620,12 +694,21 @@ function wire() {
   $("autoSel").onchange = (e) => setAutoSelection(e.target.checked);
   $("autoPage").onchange = (e) => setAutoPage(e.target.checked);
   $("pageTranslate").onclick = () => translatePage();
+  if ($("pagePick")) $("pagePick").onclick = togglePickPart;
   $("pageMore").onclick = translateNextBatch;
   $("pageRead").onclick = toggleReadPage;
   $("pageCancel").onclick = () => page.busy?.abort();
 
   chrome.runtime.onMessage.addListener((msg, sender) => {
-    if (sender.id === chrome.runtime.id && msg?.type === "selection") handleSelection(msg.text, sender.tab);
+    if (sender.id !== chrome.runtime.id) return;
+    if (msg?.type === "selection") handleSelection(msg.text, sender.tab);
+    if (msg?.type === "page-part-picked") {
+      setPicking(false);
+      translatePickedPart(msg.data);
+    }
+    if (msg?.type === "page-pick-cancelled") {
+      setPicking(false);
+    }
   });
   chrome.tabs.onActivated.addListener(scheduleAutoPage);
   chrome.tabs.onUpdated.addListener((id, info, tab) => {
