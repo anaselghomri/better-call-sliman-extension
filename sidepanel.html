@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Darija translator</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <div class="bg" aria-hidden="true"></div>
+
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <h1>Darija</h1>
+    </div>
+    <nav id="tabs" class="tabs" role="tablist" aria-label="Sections">
+      <button id="tab-translate" role="tab" aria-selected="true" aria-controls="view-translate">Translate</button>
+      <button id="tab-page" role="tab" aria-selected="false" aria-controls="view-page" tabindex="-1">Page</button>
+      <button id="tab-history" role="tab" aria-selected="false" aria-controls="view-history" tabindex="-1">History</button>
+      <button id="tab-settings" role="tab" aria-selected="false" aria-controls="view-settings" tabindex="-1">Settings</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Translate -->
+    <section id="view-translate" role="tabpanel" aria-labelledby="tab-translate">
+      <div class="glass card">
+        <div class="row">
+          <label for="source" class="muted">From</label>
+          <select id="source">
+            <option value="">Detect language</option>
+            <option>English</option>
+            <option>French</option>
+            <option>Arabic</option>
+            <option>Spanish</option>
+          </select>
+          <button id="mic" class="ghost" type="button" aria-pressed="false" title="Speak instead of typing">Speak</button>
+        </div>
+        <textarea id="input" rows="5" placeholder="Type, paste, or speak the text to translate" aria-label="Text to translate"></textarea>
+        <div class="row end">
+          <label class="check auto-label"><input type="checkbox" id="autoSel"> Auto-translate selected text</label>
+          <button id="translate" class="primary" type="button" title="Ctrl + Enter">Translate</button>
+        </div>
+      </div>
+
+      <p id="banner" class="banner" role="alert" hidden></p>
+
+      <div id="skeleton" class="glass card skeleton" hidden aria-busy="true">
+        <div class="sk" style="width:92%"></div>
+        <div class="sk" style="width:78%"></div>
+        <div class="sk" style="width:55%"></div>
+        <p id="skeletonCaption" class="muted small" role="status"></p>
+      </div>
+
+      <div id="result" class="result card" hidden>
+        <p id="output" dir="rtl" lang="ar"></p>
+        <div class="row wrap">
+          <button id="listen" class="light" type="button">Listen</button>
+          <button id="copy" class="light" type="button">Copy</button>
+          <button id="fav" class="light" type="button" aria-pressed="false">☆ Favorite</button>
+        </div>
+        <details class="voice">
+          <summary>Voice options</summary>
+          <div class="voice-grid">
+            <label for="voice">Voice</label>
+            <select id="voice"></select>
+            <label for="rate">Speed</label>
+            <div class="slider"><input id="rate" type="range" min="0.5" max="1.5" step="0.05" value="1"><output id="rateOut" for="rate">1.00×</output></div>
+            <label for="pitch">Pitch</label>
+            <div class="slider"><input id="pitch" type="range" min="0.5" max="1.5" step="0.05" value="1"><output id="pitchOut" for="pitch">1.00</output></div>
+            <label class="check span"><input type="checkbox" id="autoRead"> Read aloud automatically</label>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- Page -->
+    <section id="view-page" role="tabpanel" aria-labelledby="tab-page" hidden>
+      <div class="glass card">
+        <div class="pageinfo">
+          <strong id="pageTitle">No page selected</strong>
+          <span id="pageHost" class="muted small"></span>
+        </div>
+        <div class="row wrap">
+          <button id="pageTranslate" class="primary" type="button">Translate this page</button>
+          <button id="pageRead" class="ghost" type="button" disabled>Read aloud</button>
+        </div>
+        <label class="check auto-label"><input type="checkbox" id="autoPage"> Translate pages automatically when I open them</label>
+        <p class="hint">A page takes a few API requests. Only the main text is sent, and only to your own API server.</p>
+      </div>
+
+      <div id="pageProgress" class="glass card" hidden aria-busy="true">
+        <div class="row between">
+          <span id="pageProgressText" class="small" role="status"></span>
+          <button id="pageCancel" class="link" type="button">Cancel</button>
+        </div>
+        <div class="bar"><span id="pageBar"></span></div>
+      </div>
+
+      <ul id="pageList" class="list"></ul>
+      <button id="pageMore" class="ghost" type="button" hidden>Translate more</button>
+    </section>
+
+    <!-- History -->
+    <section id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <div class="glass card">
+        <div class="row">
+          <input id="search" type="search" placeholder="Search history" aria-label="Search history">
+          <button id="favOnly" class="ghost" type="button" aria-pressed="false">★ Only</button>
+        </div>
+        <div class="row wrap tools">
+          <button id="exportBtn" class="ghost small-btn" type="button">Export</button>
+          <button id="importBtn" class="ghost small-btn" type="button">Import</button>
+          <button id="clearBtn" class="link" type="button">Clear all</button>
+          <input id="importFile" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <ul id="history" class="list"></ul>
+    </section>
+
+    <!-- Settings -->
+    <section id="view-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <div class="glass card form">
+        <label for="baseUrl">API base URL</label>
+        <input id="baseUrl" type="url" spellcheck="false">
+        <label for="username">Username</label>
+        <input id="username" type="text" autocomplete="off" spellcheck="false">
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="off">
+        <div class="row">
+          <button id="save" class="primary" type="button">Save</button>
+          <button id="test" class="ghost" type="button">Test connection</button>
+        </div>
+        <p id="settingsMsg" role="status" aria-live="polite"></p>
+        <p class="hint">Credentials stay in this browser profile. Basic auth isn’t encrypted, so use HTTPS for any server that isn’t on localhost.</p>
+      </div>
+
+      <div class="glass card form">
+        <label for="theme">Theme</label>
+        <select id="theme">
+          <option value="system">Match system</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+    </section>
+  </main>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Allow microphone</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 420px; margin: 15vh auto; padding: 0 20px; }
+    button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 0; background: #2a3cb5; color: #fff; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Microphone access</h1>
+  <p>The Darija translator needs your permission to hear you. Chrome can’t show that prompt inside the side panel, so it asks here once.</p>
+  <button id="ask" type="button">Allow microphone</button>
+  <p id="msg" role="status"></p>
+  <script src="mic.js"></script>
+</body>
+</html>
